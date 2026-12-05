@@ -124,6 +124,8 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid 
 .eqrow .chip{min-height:38px;padding:0 12px;font-size:14px}
 .ex.skip{padding:10px 12px;opacity:.75}.ex.skip .exh{margin:0}.ex.skip h3{text-decoration:line-through;font-size:20px}
 .nobar{display:flex;gap:10px;align-items:center;background:color-mix(in srgb,var(--yel) 18%,transparent);border-radius:14px;padding:8px 8px 8px 14px;margin:0 0 12px;font-size:15px}.nobar button{flex:none;color:var(--ink);font-weight:600;border:1.5px solid var(--line);background:var(--card)}
+.chips.pkg{flex-wrap:nowrap;overflow-x:auto;margin:0 0 10px;padding-bottom:4px;scrollbar-width:none}.pkg .chip{flex:none}
+.alts button{display:flex;align-items:center;padding-block:8px}
 .alts{display:grid;gap:8px;margin:0 0 14px;max-height:46vh;overflow:auto}.alts button{text-align:left;border:1.5px solid var(--line);font-weight:600;padding:0 14px}
 .addex{display:flex;gap:8px;margin:6px 0 18px}.addex button{flex:none}
 .wact{display:grid;gap:10px}
@@ -183,7 +185,8 @@ textarea{width:100%;height:140px;font:13px/1.4 ui-monospace,monospace;border-rad
   </nav>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<div class="dlg" id="swp" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="swpT"><h3 id="swpT">Swap exercise</h3><p id="swpP">For today only. Your routine stays the same.</p><div class="chips" id="swpC" style="margin:0 0 12px"></div><div class="alts" id="swpL"></div><form id="swpF" class="addex" style="margin:0 0 12px"><input list="lib2" name="n" placeholder="Or type any exercise" autocomplete="off" aria-label="Other exercise"><button class="ghost">Use</button></form><button class="ghost" id="swpX" style="width:100%">Cancel</button></div></div>
+<div class="dlg" id="pick" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pkT"><h3 id="pkT">Add exercise</h3><input id="pkQ" type="search" placeholder="Search exercises" autocomplete="off" aria-label="Search exercises" style="margin:10px 0"><div class="chips pkg" id="pkG"></div><div class="alts" id="pkL"></div><button class="ghost" id="pkX" style="width:100%">Close</button></div></div>
+<div class="dlg" id="swp" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="swpT"><h3 id="swpT">Swap exercise</h3><p id="swpP">For today only. Your routine stays the same.</p><div class="chips" id="swpC" style="margin:0 0 12px"></div><div class="alts" id="swpL"></div><button class="ghost" id="swpB" style="width:100%;margin:0 0 10px">Browse all exercises</button><form id="swpF" class="addex" style="margin:0 0 12px"><input list="lib2" name="n" placeholder="Or type any exercise" autocomplete="off" aria-label="Other exercise"><button class="ghost">Use</button></form><button class="ghost" id="swpX" style="width:100%">Cancel</button></div></div>
 <div class="dlg" id="dlg" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h3 id="dlgT"></h3><p id="dlgP"></p><div class="row"><button class="ghost" id="dlgNo">Cancel</button><button class="pri" id="dlgOk">OK</button></div></div></div>
 
 <script>
@@ -192,7 +195,22 @@ const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const PLATES=['var(--red)','var(--blue)','var(--yel)','var(--grn)'];
-const LIB=['Bench press','Incline dumbbell press','Overhead press','Military press','Lateral raise','Triceps pushdown','Dip','Push-up','Deadlift','Rack pull','Barbell row','Pull-up','Chin-up','Lat pulldown','Seated cable row','Face pull','Biceps curl','EZ-bar curl','Hammer curl','Back squat','Front squat','Romanian deadlift','Leg press','Hack squat','Smith machine squat','Smith machine bench press','Hammer Strength chest press','Plate-loaded low row','Plate-loaded row machine','Leg press calf raise','Plate curl','Plate front raise','Leg curl','Leg extension','Calf raise','Hip thrust','Lunge','Plank'];
+/* Exercise library: muscle group -> [name, equipment b=barbell d=dumbbell w=bodyweight m=machine p=plate] */
+const EXL={
+ Chest:[['Bench press','b'],['Barbell incline press (wide grip)','b'],['Wide incline barbell bench','b'],['Decline bench press','b'],['Guillotine chest press','b'],['DB flat press','d'],['DB bench press','d'],['Incline DB chest press','d'],['Close-grip incline DB press','d'],['DB flies','d'],['Incline DB flies','d'],['Incline DB low-to-high fly','d'],['Cable flies','m'],['Low-to-high cable fly','m'],['Pec deck','m'],['Upper-chest pec deck','m'],['Machine chest press','m'],['Side-seated chest press','m'],['Hammer Strength chest press','m'],['Smith machine bench press','m'],['Push-up','w'],['End-of-bench push-up','w'],['Weighted dips','w'],['Bodyweight dips','w'],['Bodyweight push-up dips','w']],
+ Back:[['Deadlift','b'],['Deadlift / rack pull','b'],['Rack pull','b'],['Barbell row','b'],['Wide-grip bent-over barbell row','b'],['Underhand deficit BB row','b'],['T-bar row','m'],['Single-arm DB row','d'],['Chest-supported DB row','d'],['DB pullover','d'],['Pull-up','w'],['Standard-grip pull-up','w'],['Lateral-grip pull-up','w'],['Underhand pull-up','w'],['Chin-up','w'],['Inverted row','w'],['Assisted pull-up machine','m'],['Lat pulldown','m'],['Close-grip lat pulldown','m'],['Single-arm lat pulldown','m'],['Rope cable pulldown','m'],['Straight-arm cable pulldown','m'],['Seated cable row','m'],['Plate-loaded low row','m'],['Plate-loaded row machine','m'],['Machine row','m'],['Back extension','w']],
+ Shoulders:[['Military press','b'],['Barbell overhead press','b'],['Behind-the-neck barbell press','b'],['Bradford press','b'],['Landmine press','b'],['Barbell shrug','b'],['Upright row','b'],['Seated DB shoulder press','d'],['Arnold press','d'],['Lateral DB raise','d'],['Lateral raise top partials','d'],['DB front raise','d'],['Around-the-world raise','d'],['Bent-over DB rear delt fly','d'],['DB shrug','d'],['Plate front raise','p'],['Plate T-raise','p'],['Machine shoulder press','m'],['Cable lateral raise','m'],['Machine lateral raise','m'],['Face pull','m'],['Reverse pec deck','m'],['Single-arm pec deck rear fly','m'],['Standing cable shrug','m'],['Machine shrug','m'],['Pike push-up','w']],
+ Biceps:[['Barbell curl','b'],['Standing EZ-bar curl','b'],['EZ-bar curl','b'],['EZ-bar preacher curl','b'],['DB curl','d'],['Hammer curl','d'],['Incline DB curl','d'],['DB single-arm twisting curl','d'],['Waiter curl','d'],['Concentration curl','d'],['Spider curl','d'],['Plate curl','p'],['Cable curl','m'],['Cable rope curl','m'],['Machine preacher curl','m']],
+ Triceps:[['Close-grip bench press','b'],['EZ-bar skullcrusher','b'],['Seated triceps skullcrusher','b'],['JM press','b'],['DB flat bench skullcrusher','d'],['Single-arm flat bench skullcrusher','d'],['Overhead DB extension','d'],['DB kickback','d'],['Cable triceps pushdown','m'],['Rope single-arm triceps extension','m'],['Overhead cable extension','m'],['Z-twist','m'],['Bench dips','w'],['Diamond push-up','w']],
+ Legs:[['Back squat','b'],['Barbell squat (warm-up)','b'],['Barbell squat (working)','b'],['Pause squat','b'],['Front squat','b'],['Barbell ballerina squat','b'],['Deficit step-back lunge','b'],['Barbell reverse lunge','b'],['Goblet squat','d'],['Bulgarian split squat','d'],['DB walking lunge','d'],['Step-up','d'],['Leg press','m'],['Hack squat','m'],['Hack squat (wide stance)','m'],['Smith machine squat','m'],['Leg extension','m'],['Quad extension','m'],['Bodyweight squat','w'],['Sissy squat','w']],
+ 'Glutes & hamstrings':[['Romanian deadlift','b'],['Good morning','b'],['Hip thrust','b'],['B-stance hip thrust','b'],['Double-leg hip thrust','b'],['DB Romanian deadlift','d'],['Single-leg DB RDL','d'],['Hamstring curl','m'],['Lying leg curl','m'],['Seated leg curl','m'],['Cable pull-through','m'],['Machine hip thrust','m'],['Adductors','m'],['Abductors','m'],['Cable glute kickback','m'],['Glute bridge','w'],['Nordic curl','w']],
+ Calves:[['Standing calf raise','m'],['Seated calf raise','m'],['Leg press calf raise','m'],['Barbell calf raise','b'],['DB calf raise','d'],['Single-leg calf raise','w']],
+ Core:[['Plank','w'],['Hanging leg raise','w'],['Decline sit-up','w'],['Ab wheel rollout','w'],['Russian twist','p'],['Cable crunch','m'],['Machine crunch','m'],['Pallof press','m']]
+};
+const EQC={b:'barbell',d:'dumbbell',w:'bodyweight',m:'machine',p:'plate'};
+const EXALL=Object.entries(EXL).flatMap(([g,l])=>l.map(([n,q])=>({n,g,q:EQC[q]})));
+const EXQ=n=>{const k=n.toLowerCase();const x=EXALL.find(x=>x.n.toLowerCase()===k);return x?x.q:''};
+const LIB=EXALL.map(x=>x.n);
 const STARTERS=[['Push',[['Bench press',3,'8','b'],['Overhead press',3,'8','b'],['Incline dumbbell press',3,'10'],['Lateral raise',3,'12'],['Triceps pushdown',3,'12']]],['Pull',[['Deadlift',3,'5','b'],['Pull-up',3,'8'],['Barbell row',3,'8','b'],['Face pull',3,'15'],['Biceps curl',3,'12']]],['Legs',[['Back squat',3,'5','b'],['Romanian deadlift',3,'8','b'],['Leg press',3,'10'],['Leg curl',3,'12'],['Calf raise',3,'15']]]];
 const RESTS=[30,45,60,75,90,105,120,150,180,210,240,270,300];
 /* lb plates: weight, colour, height, thickness */
@@ -200,7 +218,7 @@ const PL=[[45,'#d9302a',96,20],[35,'#1b56d1',86,17],[25,'#e5b00f',74,14],[10,'#1
 
 function ls(k,d){try{const v=localStorage.getItem('repbook.'+k);return v?JSON.parse(v):d}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem('repbook.'+k,JSON.stringify(v))}catch(e){}}
-const DEF={unit:'lb',rest:90,bar:45,ez:25};
+const DEF={unit:'lb',rest:240,bar:45,ez:25};
 const S={routines:ls('routines',[]),workouts:ls('workouts',[]),settings:Object.assign({},DEF,ls('settings',{})),active:ls('active',null)};
 let view=ls('view','today'), draft=null, open={}, exportText='', mode='connecting', col=null, dl=null, pending=false, restEnd=0, restLen=0, restDone=false, ac=null, rTimer=0;
 const lastLoad={};
@@ -232,8 +250,8 @@ function applySnap(snap){
     const ws=[];let r=null,st=null;
     snap.docs.forEach(d=>{const x=d.data();if(!x)return;if(d.id==='routines')r=Array.isArray(x.list)?x.list:[];else if(d.id==='settings')st=x;else if(d.id.startsWith('w-')&&Array.isArray(x.ex))ws.push(x)});
     S.workouts=JSON.parse(JSON.stringify(ws)).sort((a,b)=>b.start-a.start);
-    if(r&&!rTimer){S.routines=JSON.parse(JSON.stringify(r));if(live)fixProg()}
     if(st) S.settings=Object.assign({},DEF,st);
+    if(r&&!rTimer){S.routines=JSON.parse(JSON.stringify(r));if(live)fixProg()}
     cache();
   }
   if(live) setMode('cloud');
@@ -319,7 +337,7 @@ const barOf=n=>{if(/\bez\b|ez-bar/i.test(n))return'e';if(/barbell|\bbb\b/i.test(
 const EQ=['barbell','dumbbell','bodyweight','machine','plate'],EQL={barbell:'Barbell',dumbbell:'Dumbbell',bodyweight:'Bodyweight',machine:'Machine',plate:'Plate'};
 const VIZ=e=>['b','e','m','p'].includes(e.bar);
 const plateLoaded=n=>/leg press|hack squat|smith|hammer|plate-loaded|plated|low row|t-bar/i.test(n);
-const eqOf=n=>/plate (curl|front raise|t-raise|raise)/i.test(n)?'plate':barOf(n)||/landmine|trap-bar/i.test(n)?'barbell':/\bdb\b|dumbbell|goblet|hammer curl|arnold/i.test(n)?'dumbbell':/machine|cable|rope|pec deck|pulldown|leg press|hack squat|smith|leg extension|quad extension|leg curl|hamstring curl|chest press|pushdown|seated calf|pull-through/i.test(n)?'machine':/pull-?up|chin-up|push-up|\bdips?\b|bodyweight|plank|nordic|pike|sissy|back extension|glute bridge|step-up|walking lunge|reverse lunge|inverted|leg raise/i.test(n)?'bodyweight':'';
+const eqOf=n=>EXQ(n)||(n=>/plate (curl|front raise|t-raise|raise)/i.test(n)?'plate':barOf(n)||/landmine|trap-bar/i.test(n)?'barbell':/\bdb\b|dumbbell|goblet|hammer curl|arnold/i.test(n)?'dumbbell':/machine|cable|rope|pec deck|pulldown|leg press|hack squat|smith|leg extension|quad extension|leg curl|hamstring curl|chest press|pushdown|seated calf|pull-through/i.test(n)?'machine':/pull-?up|chin-up|push-up|\bdips?\b|bodyweight|plank|nordic|pike|sissy|back extension|glute bridge|step-up|walking lunge|reverse lunge|inverted|leg raise/i.test(n)?'bodyweight':'')(n);
 const eqE=e=>e.eq||eqOf(e.name);
 function setEq(e,q){if(q)e.eq=q;else delete e.eq;
   if(q==='barbell'){if(!['b','e'].includes(e.bar)){if(/landmine/i.test(e.name))delete e.bar;else e.bar=barOf(e.name)==='e'?'e':'b'}}
@@ -332,6 +350,29 @@ function swapEx(i,n){
   if(n===e.orig){e.name=e.orig;e.bar=e.origBar||undefined;setEq(e,e.origEq);if(e.origBar)e.bar=e.origBar;if(e.origAssist)e.assist=true;delete e.orig;delete e.origBar;delete e.origEq;delete e.origAssist}else{e.name=n;delete e.eq;delete e.bar;delete e.assist;setEq(e,eqOf(n))}
   e.sets=e.sets.map(()=>({w:'',r:'',done:false}));delete lastLoad[i];saveActive();
 }
+/* ---------- exercise picker ---------- */
+let pickCb=null,pkGrp='';
+function mineList(){const m=new Map();S.routines.forEach(r=>r.ex.forEach(e=>e.name&&m.set(e.name,eqE(e))));S.workouts.forEach(w=>w.ex.forEach(e=>m.has(e.name)||m.set(e.name,eqOf(e.name))));return [...m].map(([n,q])=>({n,q,g:'Mine'}))}
+function drawPick(){
+  const q=$('#pkQ').value.trim().toLowerCase(),mine=mineList(),groups=['',...(mine.length?['Mine']:[]),...Object.keys(EXL)];
+  $('#pkG').innerHTML=groups.map(g=>`<button class="chip${pkGrp===g?' on':''}" data-pg="${esc(g)}">${g?esc(g):'All'}</button>`).join('');
+  let list=pkGrp==='Mine'?mine:pkGrp?EXALL.filter(x=>x.g===pkGrp):[...mine.filter(m=>!EXALL.some(x=>x.n===m.n)),...EXALL];
+  if(q)list=list.filter(x=>x.n.toLowerCase().includes(q));
+  const exact=q&&[...EXALL,...mine].some(x=>x.n.toLowerCase()===q);
+  $('#pkL').innerHTML=(q&&!exact?`<button data-pk="${esc($('#pkQ').value.trim())}"><span>Add “${esc($('#pkQ').value.trim())}”</span><span class="muted" style="font-weight:500;font-size:14px">new</span></button>`:'')+
+    (list.slice(0,150).map(x=>`<button data-pk="${esc(x.n)}" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.n)}</span><span class="muted" style="font-weight:500;font-size:14px;white-space:nowrap">${EQL[x.q]||''}</span></button>`).join('')||(q?'':'<p class="muted" style="margin:0">Nothing here yet.</p>'));
+}
+function openPick(title,cb){pickCb=cb;pkGrp='';$('#pkT').textContent=title;$('#pkQ').value='';drawPick();$('#pick').hidden=false}
+const closePick=()=>{$('#pick').hidden=true;pickCb=null};
+$('#pkQ').addEventListener('input',drawPick);
+$('#pkG').addEventListener('click',ev=>{const b=ev.target.closest('[data-pg]');if(!b)return;pkGrp=b.dataset.pg;drawPick()});
+$('#pkL').addEventListener('click',ev=>{const b=ev.target.closest('[data-pk]');if(!b||!pickCb)return;const cb=pickCb;closePick();cb(b.dataset.pk)});
+$('#pkX').addEventListener('click',closePick);
+function addToWorkout(n){
+  const p=prevFor(n,S.active),tmp={name:n};setEq(tmp,eqOf(n));const bb=tmp.bar||'';
+  S.active.ex.push(Object.assign({name:n,rest:+S.settings.rest,sets:Array.from({length:p?p.length:3},()=>({w:'',r:'',done:false}))},bb?{bar:bb}:{},tmp.eq?{eq:tmp.eq}:{}));saveActive();render(true);
+}
+function addToDraft(n){const e={name:n,sets:3,reps:'10',rest:+S.settings.rest};setEq(e,eqOf(n));draft.ex.push(e);render(true)}
 let swapI=-1,swapF='';
 function drawSwap(){
   const e=S.active.ex[swapI],base=e.orig||e.name,al=altsFor(base).filter(x=>x!==e.name);
@@ -349,6 +390,7 @@ const closeSwap=()=>{$('#swp').hidden=true;swapI=-1};
 $('#swpL').addEventListener('click',ev=>{const b=ev.target.closest('[data-sw]');if(!b||swapI<0)return;swapEx(swapI,b.dataset.sw);closeSwap();render(true)});
 $('#swpF').addEventListener('submit',ev=>{ev.preventDefault();const v=ev.target.n.value;if(swapI<0||!v.trim())return;swapEx(swapI,v);closeSwap();render(true)});
 $('#swpX').addEventListener('click',closeSwap);
+$('#swpB').addEventListener('click',()=>{const i=swapI;closeSwap();openPick('Swap for…',n=>{swapEx(i,n);render(true)})});
 $('#swpC').addEventListener('click',ev=>{const b=ev.target.closest('[data-sf]');if(!b)return;swapF=b.dataset.sf;drawSwap()});
 const curSet=e=>{const j=e.sets.findIndex(s=>!s.done);return j<0?e.sets.length-1:j};
 function shownSrc(e,j,el){
@@ -415,6 +457,12 @@ function fixProg(){
       if(r.day===5&&o.name==='Adductors / abductors'){const a={...o,name:'Adductors'},b={...o,name:'Abductors'};setEq(a,'machine');setEq(b,'machine');out.push(a,b);return}
       out.push(o)});
     r.ex=out;r.fx=2;ch=true});
+  /* Alex: every exercise rests 4:00 (one time; later changes are kept) */
+  if(!S.settings.r4){
+    S.routines.forEach(r=>{r.ex=r.ex.map(e=>({...e,rest:240}))});
+    if(S.active){S.active.ex.forEach(e=>e.rest=240);saveActive()}
+    S.settings={...S.settings,rest:240,r4:1};saveSettings();ch=true;
+  }
   if(ch)saveRoutines();
 }
 function nextProg(){
@@ -440,7 +488,7 @@ function vToday(){
     <div class="row" style="margin-top:8px"><button data-a="tab" data-tab="routines" style="color:inherit;opacity:.8">Pick a different day</button></div></div>`:'';
   return `<div class="view">${resume}<div class="vh"><div><h2>Ready to lift</h2><p class="muted">${new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</p></div></div>
   ${nextCard}
-  ${rs||(np?'':`<div class="card empty"><h3 style="font-size:26px">No routines yet</h3><p class="muted">Bring in your routines and history from a Repbook backup, or start with a simple push / pull / legs split.</p><div class="row"><button class="pri" data-a="tab" data-tab="prefs">Import backup</button><button class="ghost" data-a="starters">Push / pull / legs</button></div></div>`)}
+  ${rs||(np?'':`<div class="card empty"><h3 style="font-size:26px">No routines yet</h3><p class="muted">Bring in your routines and history from a Repbook backup, or start with a simple push / pull / legs split.</p><div class="row"><button class="pri" data-a="tab" data-tab="prefs">Import backup</button><button class="ghost" data-a="starters">Push / pull / legs</button></div><button class="ghost" data-a="newr" style="width:100%;margin-top:10px">Build my own routine</button></div>`)}
   <button class="rbtn" data-a="start" data-id=""><span class="plates" aria-hidden="true"><i style="background:var(--line);height:40px"></i></span><span><b>Empty workout</b><small>Add exercises as you go</small></span><span class="go">Start</span></button>
   <div class="stats"><div class="stat"><div class="num">${wk.length}</div><span>this week</span></div><div class="stat"><div class="num">${fmtN(wk.reduce((a,w)=>a+vol(w),0))}</div><span>${unit()} lifted this week</span></div><div class="stat"><div class="num">${last?Math.max(0,Math.round((dayStart()-dayStart(last.start))/864e5)):'–'}</div><span>${last?'days since last':'no workouts yet'}</span></div></div></div>`;
 }
@@ -460,7 +508,7 @@ function vActive(){
   return `<div class="view"><div class="wtop"><button class="back" data-a="minim" aria-label="Back to home, workout keeps running"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><input class="wname" data-f="wname" value="${esc(a.name)}" aria-label="Workout name"><span class="clock" id="clock">${mmss((Date.now()-a.start)/1000)}</span></div>
   ${a.ex.some(e=>eqE(e)==='barbell'&&!e.skip&&!e.sets.some(s=>s.done))?`<div class="nobar"><span>No barbell here today?</span><button data-a="nobar">Swap barbell lifts</button></div>`:''}
   ${ex||'<p class="muted">Add your first exercise below.</p>'}
-  <form class="addex" id="addex"><input list="lib" name="ex" placeholder="Add exercise" aria-label="Exercise name" autocomplete="off"><button class="ghost">Add</button></form>
+  <button class="ghost" data-a="wadd" style="width:100%;margin:6px 0 18px">+ Add exercise</button>
   <datalist id="lib">${LIB.map(x=>`<option value="${x}">`).join('')}</datalist>
   <div class="wact"><button class="pri" data-a="finish">Finish workout</button><button class="ghost" data-a="discard">Discard</button></div></div>`;
 }
@@ -579,6 +627,7 @@ document.addEventListener('click',async ev=>{
   if(a==='addset'){const l=A.ex[i].sets.at(-1);A.ex[i].sets.push(Object.assign({w:l?l.w:'',r:l?l.r:'',done:false},l&&l.pl?{pl:[...l.pl]}:{}));saveActive();return render(true)}
   if(a==='rmset'){A.ex[i].sets.pop();saveActive();return render(true)}
   if(a==='swap')return openSwap(i);
+  if(a==='wadd')return openPick('Add exercise',addToWorkout);
   if(a==='eqopen'){A.ex[i].eqOpen=true;return render(true)}
   if(a==='eqset'){const e=A.ex[i];setEq(e,b.dataset.v);delete e.eqOpen;delete lastLoad[i];saveActive();keepEx(e,['eq','bar']);return render(true)}
   if(a==='unswap'){const e=A.ex[i];if(e.sets.some(s=>s.done)&&!await ask('Undo swap?','Sets you ticked for '+e.name+' will be cleared.','Undo swap'))return;swapEx(i,e.orig);return render(true)}
@@ -595,9 +644,9 @@ document.addEventListener('click',async ev=>{
     toast(`Nice work: ${nsets(w)} sets, ${fmtN(vol(w))} ${unit()}`);return
   }
   if(a==='rest-'){restEnd-=15000;return tick()} if(a==='rest+'){restEnd+=15000;restLen+=15;return tick()} if(a==='restx'){restEnd=0;return tick()}
-  if(a==='newr'){draft={isNew:true,id:rid(),name:'',ex:[{name:'',sets:3,reps:'10',rest:+S.settings.rest}]};return render(true)}
+  if(a==='newr'){draft={isNew:true,id:rid(),name:'',ex:[]};view='routines';lsSet('view',view);render(true);scrollTo(0,0);return openPick('Add exercise',addToDraft)}
   if(a==='editr'){const r=S.routines.find(r=>r.id===b.dataset.id);draft=JSON.parse(JSON.stringify(r));return render(true)}
-  if(a==='eadd'){draft.ex.push({name:'',sets:3,reps:'10',rest:+S.settings.rest});return render(true)}
+  if(a==='eadd')return openPick('Add exercise',addToDraft);
   if(a==='edel'){draft.ex.splice(i,1);return render(true)}
   if(a==='cancelr'){draft=null;return render(true)}
   if(a==='saver'){
@@ -630,12 +679,7 @@ app.addEventListener('input',ev=>{
   if(f==='eassist'){if(t.checked)draft.ex[i].assist=true;else delete draft.ex[i].assist}
   if(f==='eeq'){const e=draft.ex[i];setEq(e,t.value);if(!t.value)e.eq='';render(true)}
 });
-app.addEventListener('submit',ev=>{
-  ev.preventDefault();if(ev.target.id!=='addex')return;
-  const n=ev.target.ex.value.trim();if(!n)return;
-  const p=prevFor(n,S.active),tmp={name:n};setEq(tmp,eqOf(n));const bb=tmp.bar||'';
-  S.active.ex.push(Object.assign({name:n,rest:+S.settings.rest,sets:Array.from({length:p?p.length:3},()=>({w:'',r:'',done:false}))},bb?{bar:bb}:{},tmp.eq?{eq:tmp.eq}:{}));saveActive();render(true);
-});
+app.addEventListener('submit',ev=>ev.preventDefault());
 function importText(txt){
     let o;try{o=JSON.parse(txt)}catch(e){return toast("That file isn't a Repbook backup")}
     if(!o||!Array.isArray(o.workouts))return toast("That file isn't a Repbook backup");
