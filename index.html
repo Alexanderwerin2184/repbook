@@ -113,6 +113,11 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid 
 .rst{margin-left:auto;display:flex;align-items:center;gap:2px;font-size:14px;color:var(--mute)}
 .rst b{font-family:"Barlow Condensed";font-size:20px;color:var(--ink);min-width:40px;text-align:center}
 .rst button{width:40px;padding:0;border:1.5px solid var(--line);font-weight:700;font-size:18px}
+.exh .sw{color:var(--blue);font-weight:600}
+.from{font-size:14px;color:var(--mute);margin:0 4px 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.from button{min-height:36px;color:var(--blue);font-weight:600;padding:0 6px;font-size:14px}
+.ex.skip{padding:10px 12px;opacity:.75}.ex.skip .exh{margin:0}.ex.skip h3{text-decoration:line-through;font-size:20px}
+.nobar{display:flex;gap:10px;align-items:center;background:color-mix(in srgb,var(--yel) 18%,transparent);border-radius:14px;padding:8px 8px 8px 14px;margin:0 0 12px;font-size:15px}.nobar button{flex:none;color:var(--ink);font-weight:600;border:1.5px solid var(--line);background:var(--card)}
+.alts{display:grid;gap:8px;margin:0 0 14px;max-height:46vh;overflow:auto}.alts button{text-align:left;border:1.5px solid var(--line);font-weight:600;padding:0 14px}
 .addex{display:flex;gap:8px;margin:6px 0 18px}.addex button{flex:none}
 .wact{display:grid;gap:10px}
 </style>
@@ -171,6 +176,7 @@ textarea{width:100%;height:140px;font:13px/1.4 ui-monospace,monospace;border-rad
   </nav>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<div class="dlg" id="swp" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="swpT"><h3 id="swpT">Swap exercise</h3><p id="swpP">For today only. Your routine stays the same.</p><div class="alts" id="swpL"></div><form id="swpF" class="addex" style="margin:0 0 12px"><input list="lib2" name="n" placeholder="Or type any exercise" autocomplete="off" aria-label="Other exercise"><button class="ghost">Use</button></form><button class="ghost" id="swpX" style="width:100%">Cancel</button></div></div>
 <div class="dlg" id="dlg" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h3 id="dlgT"></h3><p id="dlgP"></p><div class="row"><button class="ghost" id="dlgNo">Cancel</button><button class="pri" id="dlgOk">OK</button></div></div></div>
 
 <script>
@@ -271,6 +277,50 @@ function barSVG(pl,keep){
   });
   return `<svg viewBox="0 0 ${W} 104" role="img" aria-label="Barbell loading"><rect x="4" y="${cy-5}" width="${cl-4}" height="10" rx="3" fill="var(--steel)"/><rect x="${cr}" y="${cy-5}" width="${W-cr-4}" height="10" rx="3" fill="var(--steel)"/><rect x="${cl}" y="${cy-3}" width="${cr-cl}" height="6" fill="var(--steel)" opacity=".75"/><rect x="${cl}" y="${cy-11}" width="7" height="22" rx="2" fill="var(--steel)"/><rect x="${cr-7}" y="${cy-11}" width="7" height="22" rx="2" fill="var(--steel)"/>${g}</svg>`;
 }
+/* Common substitutes, first one needs no barbell */
+const ALTS=[
+ [/close-grip bench/i,['Close-grip DB press','Diamond push-up','Cable triceps pushdown','Dip']],
+ [/incline.*(press|bench)/i,['Incline DB press','Incline machine press','Decline push-up','Low-to-high cable fly']],
+ [/bench press|chest press|flat press/i,['DB bench press','Machine chest press','Push-up','Smith machine bench press']],
+ [/hack squat/i,['Leg press','Goblet squat','DB split squat']],
+ [/squat/i,['Goblet squat','DB split squat','Leg press','Hack squat','Bodyweight squat']],
+ [/romanian|rdl/i,['DB Romanian deadlift','Single-leg DB RDL','Back extension','Hamstring curl']],
+ [/deadlift|rack pull/i,['DB deadlift','Trap-bar deadlift','Back extension','Cable pull-through']],
+ [/hip thrust/i,['DB hip thrust','Glute bridge','Machine hip thrust','Cable pull-through']],
+ [/row/i,['Single-arm DB row','Chest-supported DB row','Seated cable row','Machine row']],
+ [/military|overhead press|behind-the-neck|bradford|landmine|shoulder press/i,['Seated DB shoulder press','Machine shoulder press','Arnold press','Pike push-up']],
+ [/shrug/i,['DB shrug','Machine shrug','Cable shrug']],
+ [/skullcrusher|triceps|tricep|z-twist|dip/i,['Cable triceps pushdown','Overhead DB extension','Bench dip','Diamond push-up']],
+ [/curl/i,['DB curl','Cable curl','Hammer curl','Band curl']],
+ [/pull-?up|pulldown/i,['Lat pulldown','Assisted pull-up','Single-arm cable pulldown','Band-assisted pull-up','DB pullover']],
+ [/fly|flies|pec deck/i,['Cable fly','Pec deck','DB fly','Push-up']],
+ [/raise|rear delt|around-the-world/i,['Cable lateral raise','Machine lateral raise','Band lateral raise','DB lateral raise']],
+ [/lunge|split squat|step/i,['Walking lunge','Reverse lunge','Step-up','Leg press']],
+ [/hamstring curl|leg curl/i,['Seated leg curl','Lying leg curl','Nordic curl','DB hamstring curl']],
+ [/extension/i,['Leg extension','Sissy squat','Goblet squat']],
+ [/calf/i,['Seated calf raise','Single-leg calf raise','Leg press calf raise']],
+ [/adductor|abductor/i,['Cable hip adduction','Cable hip abduction','Band lateral walk','Side-lying leg raise']],
+ [/push-up/i,['Knee push-up','Incline push-up','Machine chest press']]];
+const altsFor=n=>{const r=ALTS.find(([re])=>re.test(n));return r?r[1].filter(x=>x.toLowerCase()!==n.toLowerCase()):[]};
+const barOf=n=>/\bez\b|ez-bar/i.test(n)?'e':(/barbell|\bbb\b|bench press|squat|deadlift|military|overhead press|row|rack pull|bradford|hip thrust|shrug/i.test(n)&&!/\bdb\b|dumbbell|machine|cable|hack|goblet|trap-bar|smith|band|single-arm|chest-supported|bodyweight/i.test(n))?'b':'';
+function swapEx(i,n){
+  const e=S.active.ex[i];n=n.trim();if(!n||n===e.name)return;
+  if(!e.orig){e.orig=e.name;e.origBar=e.bar||''}
+  if(n===e.orig){e.name=e.orig;e.bar=e.origBar||undefined;delete e.orig;delete e.origBar}else{e.name=n;e.bar=barOf(n)||undefined}
+  e.sets=e.sets.map(()=>({w:'',r:'',done:false}));delete lastLoad[i];saveActive();
+}
+let swapI=-1;
+function openSwap(i){
+  swapI=i;const e=S.active.ex[i],base=e.orig||e.name;
+  $('#swpT').textContent='Swap '+e.name;
+  $('#swpL').innerHTML=(e.orig?`<button data-sw="${esc(e.orig)}">Back to ${esc(e.orig)}</button>`:'')+altsFor(base).filter(x=>x!==e.name).map(x=>`<button data-sw="${esc(x)}">${esc(x)}</button>`).join('');
+  if(!$('#lib2')){const d=document.createElement('datalist');d.id='lib2';d.innerHTML=LIB.map(x=>`<option value="${x}">`).join('');document.body.appendChild(d)}
+  $('#swpF').n.value='';$('#swp').hidden=false;
+}
+const closeSwap=()=>{$('#swp').hidden=true;swapI=-1};
+$('#swpL').addEventListener('click',ev=>{const b=ev.target.closest('[data-sw]');if(!b||swapI<0)return;swapEx(swapI,b.dataset.sw);closeSwap();render(true)});
+$('#swpF').addEventListener('submit',ev=>{ev.preventDefault();const v=ev.target.n.value;if(swapI<0||!v.trim())return;swapEx(swapI,v);closeSwap();render(true)});
+$('#swpX').addEventListener('click',closeSwap);
 const curSet=e=>{const j=e.sets.findIndex(s=>!s.done);return j<0?e.sets.length-1:j};
 function shownSrc(e,j,el){
   const s=e.sets[j];if(s.w!=='')return{w:s.w,pl:s.pl};
@@ -338,14 +388,17 @@ function vToday(){
 function vActive(){
   const a=S.active;
   const ex=a.ex.map((e,i)=>{const p=prevFor(e.name)||[];const ss=e.grp&&(a.ex[i-1]?.grp===e.grp||a.ex[i+1]?.grp===e.grp);
-    return `<div class="ex${ss?' ss':''}"><div class="exh">${e.lbl?`<span class="lbl">${esc(e.lbl)}</span>`:''}<h3>${esc(e.name)}</h3><button data-a="exdel" data-i="${i}">Remove</button></div>
-    ${e.note?`<p class="note">${esc(e.note)}</p>`:''}
+    if(e.skip)return `<div class="ex skip"><div class="exh">${e.lbl?`<span class="lbl">${esc(e.lbl)}</span>`:''}<h3>${esc(e.name)}</h3><span class="muted" style="font-size:14px">Skipped</span><button class="sw" data-a="unskip" data-i="${i}">Undo</button></div></div>`;
+    return `<div class="ex${ss?' ss':''}"><div class="exh">${e.lbl?`<span class="lbl">${esc(e.lbl)}</span>`:''}<h3>${esc(e.name)}</h3><button class="sw" data-a="swap" data-i="${i}">Swap</button><button data-a="skip" data-i="${i}">Skip</button></div>
+    ${e.orig?`<p class="from">In place of ${esc(e.orig)} today<button data-a="unswap" data-i="${i}">Undo swap</button></p>`:''}
+    ${e.note&&!e.orig?`<p class="note">${esc(e.note)}</p>`:''}
     ${e.bar?`<div class="barviz" id="bv${i}"></div>`:''}
     <div class="sg h"><span style="text-align:center">Set</span><span>Previous</span><span style="text-align:center">${unit()}</span><span style="text-align:center">Reps</span><span></span></div>
     ${e.sets.map((s,j)=>{const ps=p[j],tg=(e.targets&&e.targets[j])||e.reps||'';return `<div class="sg set${s.done?' on':''}"><span class="n">${j+1}</span><span class="prev">${ps?esc(ps.w+' × '+ps.r):'—'}</span><input inputmode="decimal" aria-label="Weight, set ${j+1}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${ps?esc(ps.w):''}"><input inputmode="numeric" aria-label="Reps, set ${j+1}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(ps?ps.r:tg)}"><button class="chk" data-a="done" data-i="${i}" data-j="${j}" aria-label="Mark set ${j+1} done" aria-pressed="${!!s.done}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button></div>`}).join('')}
     <div class="exf"><button data-a="addset" data-i="${i}">+ Set</button>${e.sets.length>1?`<button data-a="rmset" data-i="${i}" style="color:var(--mute)">− Set</button>`:''}
     ${ss&&a.ex[i+1]?.grp===e.grp?`<span class="rst">No rest, go to ${esc(a.ex[i+1].lbl||'next')}</span>`:`<span class="rst" title="${e.rr?'Program: '+esc(e.rr):''}">Rest<button data-a="exr-" data-i="${i}" aria-label="Less rest">−</button><b>${mmss(e.rest||S.settings.rest)}</b><button data-a="exr+" data-i="${i}" aria-label="More rest">+</button></span>`}</div></div>`}).join('');
   return `<div class="view"><div class="wtop"><input class="wname" data-f="wname" value="${esc(a.name)}" aria-label="Workout name"><span class="clock" id="clock">${mmss((Date.now()-a.start)/1000)}</span></div>
+  ${a.ex.some(e=>e.bar&&!e.skip&&!e.sets.some(s=>s.done))?`<div class="nobar"><span>No barbell here today?</span><button data-a="nobar">Swap barbell lifts</button></div>`:''}
   ${ex||'<p class="muted">Add your first exercise below.</p>'}
   <form class="addex" id="addex"><input list="lib" name="ex" placeholder="Add exercise" aria-label="Exercise name" autocomplete="off"><button class="ghost">Add</button></form>
   <datalist id="lib">${LIB.map(x=>`<option value="${x}">`).join('')}</datalist>
@@ -379,7 +432,7 @@ function vHistory(){
   const ws=S.workouts;
   return `<div class="view"><div class="vh"><div><h2>History</h2><p class="muted">${ws.length} workout${ws.length===1?'':'s'} logged</p></div></div>
   ${ws.map(w=>{const d=new Date(w.start);return `<div class="card hist"><button class="hh" data-a="toggle" data-id="${esc(w.id)}" aria-expanded="${!!open[w.id]}"><span class="d"><b>${d.getDate()}</b><small>${d.toLocaleDateString(undefined,{month:'short'})}</small></span><span style="flex:1;min-width:0"><strong>${esc(w.name)}</strong><span class="m">${dur((w.end||w.start)-w.start)} · ${nsets(w)} sets · ${fmtN(vol(w))} ${unit()}</span></span></button>
-    ${open[w.id]?`<div class="hb"><table>${w.ex.map(e=>`<tr><td>${esc(e.name)}</td><td>${e.sets.map(s=>esc(s.w+'×'+s.r)).join(', ')}</td></tr>`).join('')}</table><button class="ghost" data-a="delw" data-id="${esc(w.id)}" style="margin-top:12px;color:var(--red)">Delete workout</button></div>`:''}</div>`}).join('')||`<div class="card empty"><p class="muted">Finished workouts show up here.</p></div>`}</div>`;
+    ${open[w.id]?`<div class="hb"><table>${w.ex.map(e=>`<tr><td>${esc(e.name)}${e.from?`<br><span class="muted" style="font-size:13px">in place of ${esc(e.from)}</span>`:''}</td><td>${e.sets.map(s=>esc(s.w+'×'+s.r)).join(', ')}</td></tr>`).join('')}</table>${Array.isArray(w.skipped)&&w.skipped.length?`<p class="muted" style="font-size:14px;margin:8px 0 0">Skipped: ${w.skipped.map(esc).join(', ')}</p>`:''}<button class="ghost" data-a="delw" data-id="${esc(w.id)}" style="margin-top:12px;color:var(--red)">Delete workout</button></div>`:''}</div>`}).join('')||`<div class="card empty"><p class="muted">Finished workouts show up here.</p></div>`}</div>`;
 }
 function vPrefs(){
   const st=S.settings,ch=(a,v,on,l)=>`<button class="chip${on?' on':''}" data-a="${a}" data-v="${v}" aria-pressed="${on}">${l}</button>`;
@@ -454,12 +507,17 @@ document.addEventListener('click',async ev=>{
   if(a==='exr-'||a==='exr+'){const e=A.ex[i];e.rest=Math.min(600,Math.max(15,(e.rest||+S.settings.rest)+(a==='exr+'?15:-15)));saveActive();keepRest(e);render(true);return}
   if(a==='addset'){const l=A.ex[i].sets.at(-1);A.ex[i].sets.push(Object.assign({w:l?l.w:'',r:l?l.r:'',done:false},l&&l.pl?{pl:[...l.pl]}:{}));saveActive();return render(true)}
   if(a==='rmset'){A.ex[i].sets.pop();saveActive();return render(true)}
+  if(a==='swap')return openSwap(i);
+  if(a==='unswap'){const e=A.ex[i];if(e.sets.some(s=>s.done)&&!await ask('Undo swap?','Sets you ticked for '+e.name+' will be cleared.','Undo swap'))return;swapEx(i,e.orig);return render(true)}
+  if(a==='skip'){const e=A.ex[i];if(e.sets.some(s=>s.done)&&!await ask('Skip '+e.name+'?','Sets you already ticked for it won\'t be saved.','Skip'))return;e.skip=true;saveActive();return render(true)}
+  if(a==='unskip'){A.ex[i].skip=false;saveActive();return render(true)}
+  if(a==='nobar'){let n=0;A.ex.forEach((e,k)=>{if(e.bar&&!e.skip&&!e.sets.some(s=>s.done)){const alt=altsFor(e.orig||e.name).find(x=>!barOf(x)&&!/smith|trap-bar/i.test(x));if(alt){const o=e.orig||e.name,par=(o.match(/\([^)]*\)\s*$/)||[''])[0],pre=/^pause\b/i.test(o)?'Pause ':'';swapEx(k,(pre+alt+(par?' '+par:'')).trim());n++}}});render(true);toast(n?`Swapped ${n} barbell lift${n===1?'':'s'} for today`:'Nothing to swap');return}
   if(a==='exdel'){if(await ask('Remove '+A.ex[i].name+'?','Its sets in this workout will be removed.','Remove')){A.ex.splice(i,1);for(const k in lastLoad)delete lastLoad[k];saveActive();render(true)}return}
   if(a==='discard'){if(await ask('Discard workout?','Nothing from this session will be saved.','Discard')){S.active=null;restEnd=0;saveActive();render(true)}return}
   if(a==='finish'){
-    const ex=A.ex.map(e=>({name:e.name.trim(),sets:e.sets.filter(s=>s.done).map(s=>({w:num(s.w),r:num(s.r)}))})).filter(e=>e.sets.length);
+    const ex=A.ex.filter(e=>!e.skip).map(e=>Object.assign({name:e.name.trim(),sets:e.sets.filter(s=>s.done).map(s=>({w:num(s.w),r:num(s.r)}))},e.orig?{from:e.orig}:{})).filter(e=>e.sets.length),skipped=A.ex.filter(e=>e.skip).map(e=>e.name);
     if(!ex.length){if(await ask('No sets ticked','Tick sets as you finish them. Discard this workout instead?','Discard')){S.active=null;restEnd=0;saveActive();render(true)}return}
-    const w=Object.assign({id:A.id,start:A.start,end:Date.now(),name:A.name.trim()||'Workout',ex},A.prog?{prog:A.prog,day:A.day}:{});
+    const w=Object.assign({id:A.id,start:A.start,end:Date.now(),name:A.name.trim()||'Workout',ex},A.prog?{prog:A.prog,day:A.day}:{},skipped.length?{skipped}:{});
     S.workouts.unshift(w);cache();put(w.id,w);S.active=null;restEnd=0;saveActive();open={[w.id]:true};view='history';lsSet('view',view);render(true);scrollTo(0,0);
     toast(`Nice work: ${nsets(w)} sets, ${fmtN(vol(w))} ${unit()}`);return
   }
@@ -499,8 +557,8 @@ app.addEventListener('input',ev=>{
 app.addEventListener('submit',ev=>{
   ev.preventDefault();if(ev.target.id!=='addex')return;
   const n=ev.target.ex.value.trim();if(!n)return;
-  const p=prevFor(n),isBar=/barbell|bench press|squat|deadlift|military|overhead press|row|rack pull|bradford|hip thrust|shrug/i.test(n)&&!/db|dumbbell|machine|cable|hack/i.test(n);
-  S.active.ex.push(Object.assign({name:n,rest:+S.settings.rest,sets:Array.from({length:p?p.length:3},()=>({w:'',r:'',done:false}))},isBar?{bar:'b'}:/ez/i.test(n)?{bar:'e'}:{}));saveActive();render(true);
+  const p=prevFor(n),bb=barOf(n);
+  S.active.ex.push(Object.assign({name:n,rest:+S.settings.rest,sets:Array.from({length:p?p.length:3},()=>({w:'',r:'',done:false}))},bb?{bar:bb}:{}));saveActive();render(true);
 });
 function importText(txt){
     let o;try{o=JSON.parse(txt)}catch(e){return toast("That file isn't a Repbook backup")}
