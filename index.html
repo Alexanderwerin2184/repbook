@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Repbook">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -22,6 +22,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f4f4f2,#0f1113);--card:light-dark(#fff,#191c20);--ink:light-dark(#121417,#eef0f2);--mute:light-dark(#5b626a,#9ba4ae);--line:light-dark(#e2e3e5,#2a2f35);--red:light-dark(#d9302a,#ff5a4f);--blue:light-dark(#1b56d1,#5d8dff);--yel:#f2c21b;--grn:#1f9d55;--steel:light-dark(#8b939c,#6c747d)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+*{touch-action:manipulation}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
 button,input,select{font:inherit;color:inherit}
@@ -212,13 +213,14 @@ const EXALL=Object.entries(EXL).flatMap(([g,l])=>l.map(([n,q])=>({n,g,q:EQC[q]})
 const EXQ=n=>{const k=n.toLowerCase();const x=EXALL.find(x=>x.n.toLowerCase()===k);return x?x.q:''};
 const LIB=EXALL.map(x=>x.n);
 const STARTERS=[['Push',[['Bench press',3,'8','b'],['Overhead press',3,'8','b'],['Incline dumbbell press',3,'10'],['Lateral raise',3,'12'],['Triceps pushdown',3,'12']]],['Pull',[['Deadlift',3,'5','b'],['Pull-up',3,'8'],['Barbell row',3,'8','b'],['Face pull',3,'15'],['Biceps curl',3,'12']]],['Legs',[['Back squat',3,'5','b'],['Romanian deadlift',3,'8','b'],['Leg press',3,'10'],['Leg curl',3,'12'],['Calf raise',3,'15']]]];
+const APPV='Dec 9 (30s steps)';
 const RESTS=[30,45,60,75,90,105,120,150,180,210,240,270,300];
 /* lb plates: weight, colour, height, thickness */
 const PL=[[45,'#d9302a',96,20],[35,'#1b56d1',86,17],[25,'#e5b00f',74,14],[10,'#1f9d55',58,11],[5,'#e4e4e4',46,9],[2.5,'#4a4f55',38,7]];
 
 function ls(k,d){try{const v=localStorage.getItem('repbook.'+k);return v?JSON.parse(v):d}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem('repbook.'+k,JSON.stringify(v))}catch(e){}}
-const DEF={unit:'lb',rest:240,bar:45,ez:25};
+const DEF={unit:'lb',rest:240,bar:45,ez:25,warn:true,duck:true};
 const S={routines:ls('routines',[]),workouts:ls('workouts',[]),settings:Object.assign({},DEF,ls('settings',{})),active:ls('active',null)};
 let view=ls('view','today'), draft=null, open={}, exportText='', mode='connecting', col=null, dl=null, pending=false, restEnd=0, restLen=0, restDone=false, ac=null, rTimer=0;
 const lastLoad={};
@@ -502,7 +504,7 @@ function vActive(){
     ${e.note&&!e.orig?`<p class="note">${esc(e.note)}</p>`:''}
     ${VIZ(e)?`<div class="barviz" id="bv${i}"></div>`:''}
     <div class="sg h"><span style="text-align:center">Set</span><span>Previous</span><span style="text-align:center">${unit()}</span><span style="text-align:center">Reps</span><span></span></div>
-    ${e.sets.map((s,j)=>{const ps=p[j],tg=(e.targets&&e.targets[j])||e.reps||'';return `<div class="sg set${s.done?' on':''}"><span class="n">${j+1}</span><span class="prev">${ps?esc(ps.w+' × '+ps.r):'—'}</span><input inputmode="decimal" aria-label="Weight, set ${j+1}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${ps?esc(ps.w):''}"><input inputmode="numeric" aria-label="Reps, set ${j+1}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(ps?ps.r:tg)}"><button class="chk" data-a="done" data-i="${i}" data-j="${j}" aria-label="Mark set ${j+1} done" aria-pressed="${!!s.done}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button></div>`}).join('')}
+    ${e.sets.map((s,j)=>{const ps=p[j],tg=(e.targets&&e.targets[j])||e.reps||'';return `<div class="sg set${s.done?' on':''}"><span class="n">${j+1}</span><span class="prev">${ps?esc(ps.w+' × '+ps.r):'—'}</span><input inputmode="decimal" aria-label="Weight, set ${j+1}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(curW(e,j)??(ps?ps.w:''))}"><input inputmode="numeric" aria-label="Reps, set ${j+1}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(ps?ps.r:tg)}"><button class="chk" data-a="done" data-i="${i}" data-j="${j}" aria-label="Mark set ${j+1} done" aria-pressed="${!!s.done}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button></div>`}).join('')}
     <div class="exf"><button data-a="addset" data-i="${i}">+ Set</button>${e.sets.length>1?`<button data-a="rmset" data-i="${i}" style="color:var(--mute)">− Set</button>`:''}
     ${ss&&a.ex[i+1]?.grp===e.grp?`<span class="rst">No rest, go to ${esc(a.ex[i+1].lbl||'next')}</span>`:`<span class="rst" title="${e.rr?'Program: '+esc(e.rr):''}">Rest<button data-a="exr-" data-i="${i}" aria-label="Less rest">−</button><b>${mmss(e.rest||S.settings.rest)}</b><button data-a="exr+" data-i="${i}" aria-label="More rest">+</button></span>`}</div></div>`}).join('');
   return `<div class="view"><div class="wtop"><button class="back" data-a="minim" aria-label="Back to home, workout keeps running"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><input class="wname" data-f="wname" value="${esc(a.name)}" aria-label="Workout name"><span class="clock" id="clock">${mmss((Date.now()-a.start)/1000)}</span></div>
@@ -552,10 +554,12 @@ function vPrefs(){
   <div class="card"><span class="set-l">Weight unit</span><div class="chips">${['lb','kg'].map(u=>ch('unit',u,st.unit===u,u)).join('')}</div><p class="muted" style="font-size:14px;margin:8px 0 0">Changes the label only. Past numbers aren't converted. The plate graphic needs lb.</p></div>
   <div class="card"><span class="set-l">Bar weights</span><p class="muted" style="font-size:14px;margin:0 0 6px">Barbell</p><div class="chips">${[45,35].map(v=>ch('bar',v,+st.bar===v,v+' lb')).join('')}</div><p class="muted" style="font-size:14px;margin:12px 0 6px">EZ bar</p><div class="chips">${[15,20,25,30].map(v=>ch('ez',v,+st.ez===v,v+' lb')).join('')}</div><p class="muted" style="font-size:14px;margin:10px 0 0">Plates: 45, 35, 25, 10, 5 and 2.5 lb.</p></div>
   <div class="card"><span class="set-l">Rest timer for new exercises</span><div class="chips">${[60,90,120,180,240].map(s=>ch('rest',s,+st.rest===s,mmss(s))).join('')}</div><p class="muted" style="font-size:14px;margin:8px 0 0">Each exercise keeps its own rest time. Change it with − / + during a workout or in the routine editor. Keep this page open, because iPhone pauses timers in background tabs.</p></div>
+  <div class="card"><span class="set-l">Timer alerts</span><p class="muted" style="font-size:14px;margin:0 0 6px">Warning beep 15 seconds before rest ends</p><div class="chips">${ch('warn',1,st.warn!==false,'On')}${ch('warn',0,st.warn===false,'Off')}</div><p class="muted" style="font-size:14px;margin:12px 0 6px">Pause Spotify / YouTube while the beep plays</p><div class="chips">${ch('duck',1,st.duck!==false,'On')}${ch('duck',0,st.duck===false,'Off')}</div><p class="muted" style="font-size:14px;margin:8px 0 0">Alerts only sound while Repbook is open on screen. If your music doesn't come back after a beep, turn this off and the beep will play over the music instead.</p></div>
   <div class="card"><span class="set-l">Backup</span><p class="muted" style="margin:0 0 12px;font-size:15px">Your log is saved on this phone only. Export a backup now and then (Save to Files or iCloud Drive) so you never lose it.</p>
-  <div class="row"><button class="pri" data-a="export">Export backup</button><label class="ghost file" style="border-radius:12px;min-height:44px;font-weight:500">Import backup<input type="file" id="imp" accept=".json,application/json"></label></div>
+  ${typeof STACKED!=='undefined'&&STACKED.some(w=>!S.workouts.some(x=>x.id===w.id))?`<button class="pri" data-a="addstacked" style="width:100%;margin:0 0 10px">Add my Stacked history (${STACKED.length} workouts)</button>`:''}<button class="ghost" data-a="copybk" style="width:100%;margin:0 0 10px">Copy backup as text</button><div class="row"><button class="pri" data-a="export">Export backup</button><label class="ghost file" style="border-radius:12px;min-height:44px;font-weight:500">Import backup<input type="file" id="imp" accept=".json,application/json"></label></div>
   <details style="margin-top:12px"><summary style="cursor:pointer;color:var(--blue);font-weight:600;min-height:44px;display:flex;align-items:center">Paste backup text instead</summary><textarea id="pastebk" placeholder="Paste the backup text here"></textarea><button class="ghost" data-a="pasteimp" style="margin-top:8px;width:100%">Import pasted text</button></details>
-  ${exportText?`<p style="margin:14px 0 6px;font-size:15px">Downloads aren't available here. Copy this text and save it as a .json file:</p><textarea readonly id="extxt">${esc(exportText)}</textarea><button class="ghost" data-a="copyex" style="margin-top:8px;width:100%">Copy backup text</button>`:''}</div></div>`;
+  ${exportText?`<p style="margin:14px 0 6px;font-size:15px">Downloads aren't available here. Copy this text and save it as a .json file:</p><textarea readonly id="extxt">${esc(exportText)}</textarea><button class="ghost" data-a="copyex" style="margin-top:8px;width:100%">Copy backup text</button>`:''}</div>
+  <p class="muted" style="text-align:center;font-size:13px;margin:18px 0 0">Repbook version ${APPV}</p></div>`;
 }
 
 function busy(){const a=document.activeElement;return a&&(a.tagName==='INPUT'||a.tagName==='SELECT')&&app.contains(a)}
@@ -582,17 +586,32 @@ async function startWorkout(id){
   saveActive();view='today';render(true);scrollTo(0,0);
 }
 function unlockAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.state==='suspended'&&ac.resume()}catch(e){}}
-function beep(){if(!ac)return;try{[0,.28,.56].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;o.frequency.value=880;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.3,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+.2);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+.22)})}catch(e){}}
-function startRest(s){restLen=s;restEnd=Date.now()+s*1000;restDone=false;tick()}
+function alertSound(times,freq){if(!ac)return;const as=navigator.audioSession;
+  try{if(as)as.type=S.settings.duck!==false?'transient-solo':'transient'}catch(e){}
+  try{ac.state==='suspended'&&ac.resume()}catch(e){}
+  tones(times,freq);
+  setTimeout(()=>{try{if(as)as.type='auto'}catch(e){}},times.at(-1)*1000+700);
+}
+const beep=()=>alertSound([0,.28,.56],880), warnBeep=()=>alertSound([0,.22],660);
+function tones(times,freq){try{times.forEach(t=>{const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;o.frequency.value=freq;g.gain.setValueAtTime(.0001,n);g.gain.exponentialRampToValueAtTime(.3,n+.02);g.gain.exponentialRampToValueAtTime(.0001,n+.2);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+.22)})}catch(e){}}
+let restWarned=false,restShape='';
+const curW=(e,j)=>{for(let k=j-1;k>=0;k--){const x=e.sets[k];if(x.done&&x.w!=='')return x.w}return null};
+function startRest(s){restLen=s;restEnd=Date.now()+s*1000;restDone=false;restWarned=false;tick()}
 function tick(){
   const c=$('#clock')||$('#rclock');if(c&&S.active)c.textContent=mmss((Date.now()-S.active.start)/1000);
   const el=$('#rest');
-  if(!restEnd){el.hidden=true;return}
+  if(!restEnd){el.hidden=true;restShape='';return}
   const left=(restEnd-Date.now())/1000;
+  if(left<=15&&left>0&&!restWarned){restWarned=true;if(S.settings.warn!==false&&restLen>20){warnBeep();try{navigator.vibrate&&navigator.vibrate(150)}catch(e){}}}
   if(left<=0&&!restDone){restDone=true;beep();try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
-  if(left<-30){restEnd=0;el.hidden=true;return}
+  if(left<-30){restEnd=0;el.hidden=true;restShape='';return}
   el.hidden=false;
-  el.innerHTML=`<div class="restin${left<=0?' done':''}"><span class="t"><small>${left<=0?'Rest over':'Rest'}</small>${left<=0?'Go!':mmss(left)}</span>${left>0?'<button data-a="rest-" aria-label="15 seconds less">−15</button><button data-a="rest+" aria-label="15 seconds more">+15</button>':''}<button data-a="restx">${left>0?'Skip':'Close'}</button><span class="bar" style="width:${Math.max(0,Math.min(100,left/restLen*100))}%"></span></div>`;
+  const shape=left>0?'run':'done';
+  if(restShape!==shape||!el.firstElementChild){restShape=shape;
+    el.innerHTML=`<div class="restin${left<=0?' done':''}"><span class="t"><small></small><span class="tv"></span></span>${left>0?'<button data-a="rest-" aria-label="30 seconds less">−30</button><button data-a="rest+" aria-label="30 seconds more">+30</button>':''}<button data-a="restx">${left>0?'Skip':'Close'}</button><span class="bar"></span></div>`}
+  el.querySelector('small').textContent=left<=0?'Rest over':left<=15?'Get ready':'Rest';
+  el.querySelector('.tv').textContent=left<=0?'Go!':mmss(left);
+  el.querySelector('.bar').style.width=Math.max(0,Math.min(100,left/restLen*100))+'%';
 }
 setInterval(tick,500);
 function keepRest(e){keepEx(e,['rest'])}
@@ -613,7 +632,7 @@ document.addEventListener('click',async ev=>{
   if(a==='starters'){STARTERS.forEach(([n,ex])=>S.routines.push({id:rid(),name:n,ex:ex.map(([name,sets,reps,bar])=>Object.assign({name,sets,reps,rest:+S.settings.rest},bar?{bar}:{}))}));saveRoutines();render(true);toast('Added Push, Pull and Legs');return}
   if(a==='done'){
     unlockAudio();const e=A.ex[i],s=e.sets[j];
-    if(!s.done){const p=(prevFor(e.name,A)||[])[j],q=e.sets[j-1];if(s.w===''&&q&&q.w!==''){s.w=q.w;if(q.pl)s.pl=[...q.pl]}else if(s.w===''&&p)s.w=String(p.w);
+    if(!s.done){const p=(prevFor(e.name,A)||[])[j],q=[...e.sets.slice(0,j)].reverse().find(x=>x.done&&x.w!=='')||e.sets[j-1];if(s.w===''&&q&&q.w!==''){s.w=q.w;if(q.pl)s.pl=[...q.pl]}else if(s.w===''&&p)s.w=String(p.w);
       if(s.r===''){const tg=String((e.targets&&e.targets[j])||e.reps||'');if(p)s.r=String(p.r);else if(/^\d+$/.test(tg))s.r=tg}
       if(s.r===''){const inp=b.parentElement.querySelector('input[data-f="r"]');inp&&inp.focus();toast('Enter your reps first');return}}
     s.done=!s.done;
@@ -623,7 +642,7 @@ document.addEventListener('click',async ev=>{
   if(a==='plate'){unlockAudio();return plateEdit(i,'add',+b.dataset.v)}
   if(a==='plundo')return plateEdit(i,'undo');
   if(a==='plclear')return plateEdit(i,'clear');
-  if(a==='exr-'||a==='exr+'){const e=A.ex[i];e.rest=Math.min(600,Math.max(15,(e.rest||+S.settings.rest)+(a==='exr+'?15:-15)));saveActive();keepRest(e);render(true);return}
+  if(a==='exr-'||a==='exr+'){const e=A.ex[i];e.rest=Math.min(600,Math.max(30,(e.rest||+S.settings.rest)+(a==='exr+'?30:-30)));saveActive();keepRest(e);render(true);return}
   if(a==='addset'){const l=A.ex[i].sets.at(-1);A.ex[i].sets.push(Object.assign({w:l?l.w:'',r:l?l.r:'',done:false},l&&l.pl?{pl:[...l.pl]}:{}));saveActive();return render(true)}
   if(a==='rmset'){A.ex[i].sets.pop();saveActive();return render(true)}
   if(a==='swap')return openSwap(i);
@@ -643,7 +662,7 @@ document.addEventListener('click',async ev=>{
     S.workouts.unshift(w);cache();put(w.id,w);S.active=null;restEnd=0;saveActive();open={[w.id]:true};view='history';lsSet('view',view);render(true);scrollTo(0,0);
     toast(`Nice work: ${nsets(w)} sets, ${fmtN(vol(w))} ${unit()}`);return
   }
-  if(a==='rest-'){restEnd-=15000;return tick()} if(a==='rest+'){restEnd+=15000;restLen+=15;return tick()} if(a==='restx'){restEnd=0;return tick()}
+  if(a==='rest-'){restEnd-=30000;if(restEnd-Date.now()>15000)restWarned=false;return tick()} if(a==='rest+'){restEnd+=30000;restLen+=30;if(restEnd-Date.now()>15000)restWarned=false;return tick()} if(a==='restx'){restEnd=0;return tick()}
   if(a==='newr'){draft={isNew:true,id:rid(),name:'',ex:[]};view='routines';lsSet('view',view);render(true);scrollTo(0,0);return openPick('Add exercise',addToDraft)}
   if(a==='editr'){const r=S.routines.find(r=>r.id===b.dataset.id);draft=JSON.parse(JSON.stringify(r));return render(true)}
   if(a==='eadd')return openPick('Add exercise',addToDraft);
@@ -658,6 +677,7 @@ document.addEventListener('click',async ev=>{
   if(a==='toggle'){open[b.dataset.id]=!open[b.dataset.id];return render(true)}
   if(a==='delw'){if(await ask('Delete this workout?','This removes it from your history on every device.','Delete')){const id=b.dataset.id;S.workouts=S.workouts.filter(w=>w.id!==id);cache();put(id,null);render(true)}return}
   if(a==='unit'||a==='bar'||a==='ez'||a==='rest'){const v=b.dataset.v;S.settings={...S.settings,[a]:a==='unit'?v:+v};saveSettings();return render(true)}
+  if(a==='warn'||a==='duck'){S.settings={...S.settings,[a]:b.dataset.v==='1'};saveSettings();if(b.dataset.v==='1'){unlockAudio();a==='warn'?warnBeep():beep()}return render(true)}
   if(a==='export'){
     const data=JSON.stringify({app:'repbook',version:2,exported:new Date().toISOString(),settings:S.settings,routines:S.routines,workouts:S.workouts},null,1);
     const fn='repbook-backup-'+ymd()+'.json';
@@ -665,6 +685,8 @@ document.addEventListener('click',async ev=>{
     try{const u=URL.createObjectURL(new Blob([data],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download=fn;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Backup saved');return}catch(e){}
     exportText=data;render(true);return
   }
+  if(a==='addstacked'){if(typeof STACKED!=='undefined')importText(JSON.stringify({workouts:STACKED}));return}
+  if(a==='copybk'){const data=JSON.stringify({app:'repbook',version:2,exported:new Date().toISOString(),settings:S.settings,routines:S.routines,workouts:S.workouts});try{await navigator.clipboard.writeText(data);toast('Backup copied. Paste it into the other Repbook under Settings → Paste backup text')}catch(e){exportText=data;render(true);toast('Tap Copy backup text below')}return}
   if(a==='pasteimp'){const t=$('#pastebk');if(t&&t.value.trim())importText(t.value.trim());return}
   if(a==='copyex'){try{await navigator.clipboard.writeText(exportText);toast('Copied')}catch(e){const t=$('#extxt');t.select();toast('Select all and copy')}return}
 });
@@ -690,7 +712,11 @@ function importText(txt){
     cache();render(true);toast(`Imported ${n} workout${n===1?'':'s'}`);
 }
 app.addEventListener('change',ev=>{if(ev.target.id==='imp'&&ev.target.files[0])ev.target.files[0].text().then(importText)});
-fixProg();render(true);setMode(window.claude?'connecting':'local');tick();
+fixProg();/* iPhone: stop quick second taps from zooming; still count them as taps */
+{let lastT=0;document.addEventListener('touchend',ev=>{const now=Date.now(),t=ev.target;
+  if(now-lastT<400&&!(t.closest&&t.closest('input,textarea,select,details summary'))){ev.preventDefault();const c=t.closest&&t.closest('button,label,[data-a]');if(c)c.click()}
+  lastT=now},{passive:false})}
+render(true);setMode(window.claude?'connecting':'local');tick();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
