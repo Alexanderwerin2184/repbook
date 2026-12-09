@@ -213,7 +213,7 @@ const EXALL=Object.entries(EXL).flatMap(([g,l])=>l.map(([n,q])=>({n,g,q:EQC[q]})
 const EXQ=n=>{const k=n.toLowerCase();const x=EXALL.find(x=>x.n.toLowerCase()===k);return x?x.q:''};
 const LIB=EXALL.map(x=>x.n);
 const STARTERS=[['Push',[['Bench press',3,'8','b'],['Overhead press',3,'8','b'],['Incline dumbbell press',3,'10'],['Lateral raise',3,'12'],['Triceps pushdown',3,'12']]],['Pull',[['Deadlift',3,'5','b'],['Pull-up',3,'8'],['Barbell row',3,'8','b'],['Face pull',3,'15'],['Biceps curl',3,'12']]],['Legs',[['Back squat',3,'5','b'],['Romanian deadlift',3,'8','b'],['Leg press',3,'10'],['Leg curl',3,'12'],['Calf raise',3,'15']]]];
-const APPV='Dec 9 (loud beep)';
+const APPV='Dec 9 (auto backup)';
 const RESTS=[30,45,60,75,90,105,120,150,180,210,240,270,300];
 /* lb plates: weight, colour, height, thickness */
 const PL=[[45,'#d9302a',96,20],[35,'#1b56d1',86,17],[25,'#e5b00f',74,14],[10,'#1f9d55',58,11],[5,'#e4e4e4',46,9],[2.5,'#4a4f55',38,7]];
@@ -227,7 +227,56 @@ const lastLoad={};
 
 /* ---------- storage: your Claude account (private to you), cached on this device ---------- */
 const q={};
-function cache(){lsSet('routines',S.routines);lsSet('workouts',S.workouts);lsSet('settings',S.settings)}
+function cache(){lsSet('routines',S.routines);lsSet('workouts',S.workouts);lsSet('settings',S.settings);if(typeof ghSchedule==='function')ghSchedule()}
+/* ---------- automatic backup to the person's own GitHub (phone version only) ---------- */
+const GH='https://api.github.com',GHF='repbook-backup.json',GHD='Repbook automatic backup';
+const gh={tok:ls('ghtok',''),id:ls('ghid',''),user:ls('ghuser',''),last:ls('ghlast',0),err:'',busy:false,pend:false};
+let ghT=0;
+const tomb=()=>ls('tomb',[]);
+const addTomb=k=>{const t=tomb();if(!t.includes(k)){t.push(k);lsSet('tomb',t.slice(-500))}};
+function ghReq(path,opt={}){return fetch(GH+path,Object.assign({},opt,{cache:'no-store',headers:Object.assign({Authorization:'Bearer '+gh.tok,Accept:'application/vnd.github+json'},opt.body?{'Content-Type':'application/json'}:{})})).then(async r=>{if(!r.ok){const e=new Error(r.status===401?'GitHub rejected the access key. Check it, or make a new one.':r.status===403?'The access key needs the "gist" permission.':'GitHub answered '+r.status+'. Will retry.');e.status=r.status;throw e}return r.status===204?null:r.json()})}
+const ghPayload=()=>JSON.stringify({app:'repbook',version:2,saved:new Date().toISOString(),settings:S.settings,routines:S.routines,workouts:S.workouts,deleted:tomb()});
+function ghSchedule(){if(window.claude||!gh.tok||!gh.id)return;gh.pend=true;clearTimeout(ghT);ghT=setTimeout(ghPush,2500)}
+async function ghPush(){
+  if(!gh.tok||!gh.id||gh.busy)return;if(navigator.onLine===false){gh.pend=true;return ghStatus()}
+  gh.busy=true;clearTimeout(ghT);
+  try{await ghReq('/gists/'+gh.id,{method:'PATCH',body:JSON.stringify({files:{[GHF]:{content:ghPayload()}}})});gh.last=Date.now();lsSet('ghlast',gh.last);gh.err='';gh.pend=false}
+  catch(e){gh.err=e.message||'Could not reach GitHub. Will retry.';if(e.status===404){gh.id='';lsSet('ghid','')}}
+  gh.busy=false;ghStatus();
+}
+function mergeIn(o){
+  if(!o||typeof o!=='object')return 0;
+  const dead=new Set([...tomb(),...(Array.isArray(o.deleted)?o.deleted.filter(x=>typeof x==='string'):[])]);lsSet('tomb',[...dead].slice(-500));
+  const have=new Set(S.workouts.map(w=>w.id));let n=0;
+  (Array.isArray(o.workouts)?o.workouts:[]).forEach(w=>{if(w&&typeof w.id==='string'&&/^w-[\w.-]{1,60}$/.test(w.id)&&!have.has(w.id)&&!dead.has(w.id)&&Array.isArray(w.ex)&&isFinite(w.start)){S.workouts.push(w);n++}});
+  S.workouts=S.workouts.filter(w=>!dead.has(w.id)).sort((a,b)=>b.start-a.start);
+  const ids=new Set(S.routines.map(r=>r.id));
+  (Array.isArray(o.routines)?o.routines:[]).forEach(r=>{if(r&&typeof r.id==='string'&&!ids.has(r.id)&&!dead.has('r:'+r.id)&&Array.isArray(r.ex))S.routines.push(r)});
+  S.routines=S.routines.filter(r=>!dead.has('r:'+r.id));
+  return n;
+}
+async function ghPull(){
+  const g=await ghReq('/gists/'+gh.id),f=g&&g.files&&g.files[GHF];if(!f)return 0;
+  let txt=f.content;if(f.truncated)txt=await fetch(f.raw_url,{cache:'no-store'}).then(r=>r.text());
+  let o;try{o=JSON.parse(txt)}catch(e){return 0}
+  const n=mergeIn(o);cache();render();return n;
+}
+async function ghConnect(tok){
+  gh.tok=tok.trim();gh.err='';gh.busy=true;ghStatus();
+  try{
+    const u=await ghReq('/user');gh.user=u.login||'';
+    let found=null;for(let pg=1;pg<=5&&!found;pg++){const l=await ghReq('/gists?per_page=100&page='+pg);if(!l.length)break;found=l.find(g=>g.files&&g.files[GHF])}
+    let n=0;
+    if(found){gh.id=found.id;gh.busy=false;n=await ghPull();gh.busy=true}
+    else{const g=await ghReq('/gists',{method:'POST',body:JSON.stringify({description:GHD,public:false,files:{[GHF]:{content:ghPayload()}}})});gh.id=g.id}
+    lsSet('ghtok',gh.tok);lsSet('ghid',gh.id);lsSet('ghuser',gh.user);gh.busy=false;await ghPush();
+    toast(`Automatic backup is on${n?` · brought back ${n} workout${n===1?'':'s'}`:''}`);
+  }catch(e){gh.busy=false;gh.err=e.message||'Could not reach GitHub.';gh.tok='';gh.id=''}
+  ghStatus();
+}
+function ghOff(){gh.tok='';gh.id='';gh.user='';gh.err='';lsSet('ghtok','');lsSet('ghid','');lsSet('ghuser','');ghStatus()}
+function ghStatus(){if(view==='prefs'&&!busy())render(true)}
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'};
 function put(key,data){
   if(!col) return;
   const run=()=>data===null?col.doc(key).delete():col.doc(key).set(data);
@@ -555,6 +604,10 @@ function vPrefs(){
   <div class="card"><span class="set-l">Bar weights</span><p class="muted" style="font-size:14px;margin:0 0 6px">Barbell</p><div class="chips">${[45,35].map(v=>ch('bar',v,+st.bar===v,v+' lb')).join('')}</div><p class="muted" style="font-size:14px;margin:12px 0 6px">EZ bar</p><div class="chips">${[15,20,25,30].map(v=>ch('ez',v,+st.ez===v,v+' lb')).join('')}</div><p class="muted" style="font-size:14px;margin:10px 0 0">Plates: 45, 35, 25, 10, 5 and 2.5 lb.</p></div>
   <div class="card"><span class="set-l">Rest timer for new exercises</span><div class="chips">${[60,90,120,180,240].map(s=>ch('rest',s,+st.rest===s,mmss(s))).join('')}</div><p class="muted" style="font-size:14px;margin:8px 0 0">Each exercise keeps its own rest time. Change it with − / + during a workout or in the routine editor. Keep this page open, because iPhone pauses timers in background tabs.</p></div>
   <div class="card"><span class="set-l">Timer alerts</span><p class="muted" style="font-size:14px;margin:0 0 6px">Warning beep 15 seconds before rest ends</p><div class="chips">${ch('warn',1,st.warn!==false,'On')}${ch('warn',0,st.warn===false,'Off')}</div><button class="ghost" data-a="testbeep" style="width:100%;margin-top:12px">Test beep</button><p class="muted" style="font-size:14px;margin:8px 0 0">The beep plays over your music. It only sounds while Repbook is open on screen, and iPhone silences it if the ring/silent switch is on silent.</p></div>
+  ${window.claude?'':`<div class="card"><span class="set-l">Automatic backup</span>${gh.tok&&gh.id?`<p style="margin:0 0 8px;font-size:15px"><b style="color:var(--blue)">On</b> · saving to GitHub${gh.user?' account <b>'+esc(gh.user)+'</b>':''}</p><p class="muted" style="margin:0 0 12px;font-size:14px">${gh.busy?'Saving…':gh.pend?'Changes waiting, will save when online':gh.last?'Last saved '+ago(gh.last):''}${gh.err?`<br><span style="color:var(--red)">${esc(gh.err)}</span>`:''}</p><div class="row"><button class="ghost" data-a="ghnow">Save now</button><button class="ghost" data-a="ghoff">Turn off</button></div>`
+  :`<p class="muted" style="margin:0 0 10px;font-size:15px">Saves your log to your own GitHub account after every change, so deleting the app or losing the phone never loses a workout. On a new phone, turn it on with the same key and everything comes back.</p>
+  <details style="margin:0 0 10px"><summary style="cursor:pointer;color:var(--blue);font-weight:600;min-height:44px;display:flex;align-items:center">How to get an access key (once, 3 min)</summary><ol style="margin:6px 0 0;padding-left:20px;font-size:15px;line-height:1.5"><li>On github.com, signed in: profile picture → <b>Settings</b>.</li><li>Scroll down the left side → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Tokens (classic)</b>.</li><li><b>Generate new token → Generate new token (classic)</b>.</li><li>Note: <b>Repbook</b>. Expiration: <b>No expiration</b>.</li><li>Tick only <b>gist</b>. Nothing else.</li><li><b>Generate token</b>, then copy the key (starts with ghp_) and paste it below.</li></ol></details>
+  <input id="ghkey" type="password" autocomplete="off" placeholder="Paste access key (ghp_…)" aria-label="GitHub access key" style="margin:0 0 10px">${gh.err?`<p style="color:var(--red);font-size:14px;margin:0 0 10px">${esc(gh.err)}</p>`:''}<button class="pri" data-a="ghon" style="width:100%"${gh.busy?' disabled':''}>${gh.busy?'Connecting…':'Turn on automatic backup'}</button>`}</div>`}
   <div class="card"><span class="set-l">Backup</span><p class="muted" style="margin:0 0 12px;font-size:15px">Your log is saved on this phone only. Export a backup now and then (Save to Files or iCloud Drive) so you never lose it.</p>
   ${typeof STACKED!=='undefined'&&STACKED.some(w=>!S.workouts.some(x=>x.id===w.id))?`<button class="pri" data-a="addstacked" style="width:100%;margin:0 0 10px">Add my Stacked history (${STACKED.length} workouts)</button>`:''}<button class="ghost" data-a="copybk" style="width:100%;margin:0 0 10px">Copy backup as text</button><div class="row"><button class="pri" data-a="export">Export backup</button><label class="ghost file" style="border-radius:12px;min-height:44px;font-weight:500">Import backup<input type="file" id="imp" accept=".json,application/json"></label></div>
   <details style="margin-top:12px"><summary style="cursor:pointer;color:var(--blue);font-weight:600;min-height:44px;display:flex;align-items:center">Paste backup text instead</summary><textarea id="pastebk" placeholder="Paste the backup text here"></textarea><button class="ghost" data-a="pasteimp" style="margin-top:8px;width:100%">Import pasted text</button></details>
@@ -677,9 +730,9 @@ document.addEventListener('click',async ev=>{
     r.ex=r.ex.filter(e=>e.name.trim()).map(e=>{const o={...e,name:e.name.trim(),sets:Math.max(1,parseInt(e.sets)||3),reps:String(e.reps||'').trim()||'10',rest:+e.rest||+S.settings.rest};if(!o.bar)delete o.bar;if(o.bar!=='m')delete o.base;if(!o.eq)delete o.eq;return o});
     const k=S.routines.findIndex(x=>x.id===r.id);k<0?S.routines.push(r):S.routines[k]=r;draft=null;saveRoutines();render(true);toast('Routine saved');return
   }
-  if(a==='delr'){if(await ask('Delete '+(draft.name||'routine')+'?','Past workouts stay in your history.','Delete')){S.routines=S.routines.filter(r=>r.id!==draft.id);draft=null;saveRoutines();render(true)}return}
+  if(a==='delr'){if(await ask('Delete '+(draft.name||'routine')+'?','Past workouts stay in your history.','Delete')){addTomb('r:'+draft.id);S.routines=S.routines.filter(r=>r.id!==draft.id);draft=null;saveRoutines();render(true)}return}
   if(a==='toggle'){open[b.dataset.id]=!open[b.dataset.id];return render(true)}
-  if(a==='delw'){if(await ask('Delete this workout?','This removes it from your history on every device.','Delete')){const id=b.dataset.id;S.workouts=S.workouts.filter(w=>w.id!==id);cache();put(id,null);render(true)}return}
+  if(a==='delw'){if(await ask('Delete this workout?','This removes it from your history on every device.','Delete')){const id=b.dataset.id;addTomb(id);S.workouts=S.workouts.filter(w=>w.id!==id);cache();put(id,null);render(true)}return}
   if(a==='unit'||a==='bar'||a==='ez'||a==='rest'){const v=b.dataset.v;S.settings={...S.settings,[a]:a==='unit'?v:+v};saveSettings();return render(true)}
   if(a==='testbeep'){unlockAudio();beep();return}
   if(a==='warn'||a==='duck'){S.settings={...S.settings,[a]:b.dataset.v==='1'};saveSettings();if(b.dataset.v==='1'){unlockAudio();a==='warn'?warnBeep():beep()}return render(true)}
@@ -691,6 +744,9 @@ document.addEventListener('click',async ev=>{
     exportText=data;render(true);return
   }
   if(a==='addstacked'){if(typeof STACKED!=='undefined')importText(JSON.stringify({workouts:STACKED}));return}
+  if(a==='ghon'){const k=$('#ghkey');if(!k||!k.value.trim())return toast('Paste your access key first');return ghConnect(k.value)}
+  if(a==='ghnow'){gh.pend=true;return ghPush()}
+  if(a==='ghoff'){if(await ask('Turn off automatic backup?','Your log stays on this phone. The copy on GitHub is kept.','Turn off'))ghOff();return}
   if(a==='copybk'){const data=JSON.stringify({app:'repbook',version:2,exported:new Date().toISOString(),settings:S.settings,routines:S.routines,workouts:S.workouts});try{await navigator.clipboard.writeText(data);toast('Backup copied. Paste it into the other Repbook under Settings → Paste backup text')}catch(e){exportText=data;render(true);toast('Tap Copy backup text below')}return}
   if(a==='pasteimp'){const t=$('#pastebk');if(t&&t.value.trim())importText(t.value.trim());return}
   if(a==='copyex'){try{await navigator.clipboard.writeText(exportText);toast('Copied')}catch(e){const t=$('#extxt');t.select();toast('Select all and copy')}return}
@@ -723,6 +779,9 @@ fixProg();/* iPhone: stop quick second taps from zooming; still count them as ta
   lastT=now},{passive:false})}
 render(true);setMode(window.claude?'connecting':'local');tick();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if(!window.claude&&gh.tok&&gh.id){ghPull().then(()=>ghPush()).catch(e=>{gh.err=e.message||'Could not reach GitHub.';ghStatus()})}
+addEventListener('online',()=>{if(gh.pend)ghPush()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&gh.pend)ghPush()});
 }
 </script>
 </body>
