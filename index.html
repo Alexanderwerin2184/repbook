@@ -88,6 +88,7 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid 
 .lbl{flex:none;font-family:"Barlow Condensed";font-weight:700;font-size:15px;background:var(--yel);color:#121417;border-radius:6px;padding:1px 6px}
 .exh button{color:var(--mute);padding:0 8px;font-size:14px}
 .note{font-size:14px;color:var(--mute);margin:0 4px 8px}
+.tgt{font-size:14px;margin:0 4px 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:baseline}.tgt b{font-weight:600}.tgt .k{font-size:12px;font-weight:700;color:var(--red);text-transform:none}
 .barviz{margin:4px 0 10px;background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:14px;padding:6px 8px 8px}
 .barviz svg{display:block;width:100%;height:auto}
 .barviz .nw{animation:pl .35s ease-out both}
@@ -213,7 +214,7 @@ const EXALL=Object.entries(EXL).flatMap(([g,l])=>l.map(([n,q])=>({n,g,q:EQC[q]})
 const EXQ=n=>{const k=n.toLowerCase();const x=EXALL.find(x=>x.n.toLowerCase()===k);return x?x.q:''};
 const LIB=EXALL.map(x=>x.n);
 const STARTERS=[['Push',[['Bench press',3,'8','b'],['Overhead press',3,'8','b'],['Incline dumbbell press',3,'10'],['Lateral raise',3,'12'],['Triceps pushdown',3,'12']]],['Pull',[['Deadlift',3,'5','b'],['Pull-up',3,'8'],['Barbell row',3,'8','b'],['Face pull',3,'15'],['Biceps curl',3,'12']]],['Legs',[['Back squat',3,'5','b'],['Romanian deadlift',3,'8','b'],['Leg press',3,'10'],['Leg curl',3,'12'],['Calf raise',3,'15']]]];
-const APPV='Dec 9 (auto backup)';
+const APPV='Dec 17 (rep targets)';
 const RESTS=[30,45,60,75,90,105,120,150,180,210,240,270,300];
 /* lb plates: weight, colour, height, thickness */
 const PL=[[45,'#d9302a',96,20],[35,'#1b56d1',86,17],[25,'#e5b00f',74,14],[10,'#1f9d55',58,11],[5,'#e4e4e4',46,9],[2.5,'#4a4f55',38,7]];
@@ -550,10 +551,11 @@ function vActive(){
     return `<div class="ex${ss?' ss':''}"><div class="exh">${e.lbl?`<span class="lbl">${esc(e.lbl)}</span>`:''}<h3>${esc(e.name)}</h3><button class="sw" data-a="swap" data-i="${i}">Swap</button><button data-a="skip" data-i="${i}">Skip</button></div>
     ${(()=>{const q=eqE(e);return q&&!e.eqOpen?`<div class="eqrow"><button class="eqt" data-a="eqopen" data-i="${i}" aria-label="Equipment: ${EQL[q]}. Tap to change">${EQL[q]}${e.assist?' · assisted':''}</button></div>`:`<div class="eqrow"><span style="width:100%">${q?'Change equipment:':'Which equipment are you using?'}</span>${EQ.map(x=>`<button class="chip${q===x?' on':''}" data-a="eqset" data-i="${i}" data-v="${x}">${EQL[x]}</button>`).join('')}</div>`})()}
     ${e.orig?`<p class="from">In place of ${esc(e.orig)} today<button data-a="unswap" data-i="${i}">Undo swap</button></p>`:''}
+    ${(e.reps||e.targets)&&!e.orig?`<p class="tgt"><span class="k">${a.prog==='mansour'?'Ziad’s plan':'Plan'}</span><span>${e.targets?`<b>${e.targets.length} sets: ${e.targets.map(esc).join(' · ')}</b> reps`:`<b>${e.sets.length} × ${esc(repTxt(e.reps))}</b>`}${e.rr?` · rest ${esc(e.rr)}`:''}</span></p>`:''}
     ${e.note&&!e.orig?`<p class="note">${esc(e.note)}</p>`:''}
     ${VIZ(e)?`<div class="barviz" id="bv${i}"></div>`:''}
     <div class="sg h"><span style="text-align:center">Set</span><span>Previous</span><span style="text-align:center">${unit()}</span><span style="text-align:center">Reps</span><span></span></div>
-    ${e.sets.map((s,j)=>{const ps=p[j],tg=(e.targets&&e.targets[j])||e.reps||'';return `<div class="sg set${s.done?' on':''}"><span class="n">${j+1}</span><span class="prev">${ps?esc(ps.w+' × '+ps.r):'—'}</span><input inputmode="decimal" aria-label="Weight, set ${j+1}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(curW(e,j)??(ps?ps.w:''))}"><input inputmode="numeric" aria-label="Reps, set ${j+1}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(ps?ps.r:tg)}"><button class="chk" data-a="done" data-i="${i}" data-j="${j}" aria-label="Mark set ${j+1} done" aria-pressed="${!!s.done}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button></div>`}).join('')}
+    ${e.sets.map((s,j)=>{const ps=p[j],tg=(e.targets&&e.targets[j])||e.reps||'';return `<div class="sg set${s.done?' on':''}"><span class="n">${j+1}</span><span class="prev">${ps?esc(ps.w+' × '+ps.r):'—'}</span><input inputmode="decimal" aria-label="Weight, set ${j+1}" data-f="w" data-i="${i}" data-j="${j}" value="${esc(s.w)}" placeholder="${esc(curW(e,j)??(ps?ps.w:''))}"><input inputmode="numeric" aria-label="Reps, set ${j+1}" data-f="r" data-i="${i}" data-j="${j}" value="${esc(s.r)}" placeholder="${esc(curR(e,j)??(ps?ps.r:tg))}"><button class="chk" data-a="done" data-i="${i}" data-j="${j}" aria-label="Mark set ${j+1} done" aria-pressed="${!!s.done}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></button></div>`}).join('')}
     <div class="exf"><button data-a="addset" data-i="${i}">+ Set</button>${e.sets.length>1?`<button data-a="rmset" data-i="${i}" style="color:var(--mute)">− Set</button>`:''}
     ${ss&&a.ex[i+1]?.grp===e.grp?`<span class="rst">No rest, go to ${esc(a.ex[i+1].lbl||'next')}</span>`:`<span class="rst" title="${e.rr?'Program: '+esc(e.rr):''}">Rest<button data-a="exr-" data-i="${i}" aria-label="Less rest">−</button><b>${mmss(e.rest||S.settings.rest)}</b><button data-a="exr+" data-i="${i}" aria-label="More rest">+</button></span>`}</div></div>`}).join('');
   return `<div class="view"><div class="wtop"><button class="back" data-a="minim" aria-label="Back to home, workout keeps running"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><input class="wname" data-f="wname" value="${esc(a.name)}" aria-label="Workout name"><span class="clock" id="clock">${mmss((Date.now()-a.start)/1000)}</span></div>
@@ -652,7 +654,9 @@ function alertSound(times,freq,len){if(!ac)return;
 }
 const beep=()=>alertSound([0,.32,.64,.96],1760,.24), warnBeep=()=>alertSound([0,.3],1320,.2);
 let restWarned=false,restShape='';
-const curW=(e,j)=>{for(let k=j-1;k>=0;k--){const x=e.sets[k];if(x.done&&x.w!=='')return x.w}return null};
+const curW=(e,j)=>{if(e.targets)return null;for(let k=j-1;k>=0;k--){const x=e.sets[k];if(x.done&&x.w!=='')return x.w}return null};
+const repTxt=r=>{r=String(r);let m;return /^[\d–+-]+$/.test(r)?r+' reps':(m=r.match(/^(.+) ea$/))?m[1]+' reps each side':(m=r.match(/^(\d+) max$/))?'max reps (up to '+m[1]+')':r==='10/10/10s'?'10 full + 10 half + 10 s hold':r};
+const curR=(e,j)=>{if(e.targets)return null;for(let k=j-1;k>=0;k--){const x=e.sets[k];if(x.done&&x.r!=='')return x.r}return null};
 function startRest(s){restLen=s;restEnd=Date.now()+s*1000;restDone=false;restWarned=false;tick()}
 function tick(){
   const c=$('#clock')||$('#rclock');if(c&&S.active)c.textContent=mmss((Date.now()-S.active.start)/1000);
@@ -689,8 +693,8 @@ document.addEventListener('click',async ev=>{
   if(a==='starters'){STARTERS.forEach(([n,ex])=>S.routines.push({id:rid(),name:n,ex:ex.map(([name,sets,reps,bar])=>Object.assign({name,sets,reps,rest:+S.settings.rest},bar?{bar}:{}))}));saveRoutines();render(true);toast('Added Push, Pull and Legs');return}
   if(a==='done'){
     unlockAudio();const e=A.ex[i],s=e.sets[j];
-    if(!s.done){const p=(prevFor(e.name,A)||[])[j],q=[...e.sets.slice(0,j)].reverse().find(x=>x.done&&x.w!=='')||e.sets[j-1];if(s.w===''&&q&&q.w!==''){s.w=q.w;if(q.pl)s.pl=[...q.pl]}else if(s.w===''&&p)s.w=String(p.w);
-      if(s.r===''){const tg=String((e.targets&&e.targets[j])||e.reps||'');if(p)s.r=String(p.r);else if(/^\d+$/.test(tg))s.r=tg}
+    if(!s.done){const p=(prevFor(e.name,A)||[])[j],q=e.targets?null:[...e.sets.slice(0,j)].reverse().find(x=>x.done&&x.w!=='')||e.sets[j-1];if(s.w===''&&q&&q.w!==''){s.w=q.w;if(q.pl)s.pl=[...q.pl]}else if(s.w===''&&p)s.w=String(p.w);
+      if(s.r===''){const tg=String((e.targets&&e.targets[j])||e.reps||''),cr=curR(e,j);if(cr!==null)s.r=cr;else if(p)s.r=String(p.r);else if(/^\d+$/.test(tg))s.r=tg}
       if(s.r===''){const inp=b.parentElement.querySelector('input[data-f="r"]');inp&&inp.focus();toast('Enter your reps first');return}}
     s.done=!s.done;
     if(s.done){const nx=A.ex[i+1];if(e.grp&&nx&&nx.grp===e.grp)toast(`Superset: straight into ${nx.lbl} ${nx.name}`);else startRest(e.rest||+S.settings.rest||90)}
