@@ -214,7 +214,7 @@ const EXALL=Object.entries(EXL).flatMap(([g,l])=>l.map(([n,q])=>({n,g,q:EQC[q]})
 const EXQ=n=>{const k=n.toLowerCase();const x=EXALL.find(x=>x.n.toLowerCase()===k);return x?x.q:''};
 const LIB=EXALL.map(x=>x.n);
 const STARTERS=[['Push',[['Bench press',3,'8','b'],['Overhead press',3,'8','b'],['Incline dumbbell press',3,'10'],['Lateral raise',3,'12'],['Triceps pushdown',3,'12']]],['Pull',[['Deadlift',3,'5','b'],['Pull-up',3,'8'],['Barbell row',3,'8','b'],['Face pull',3,'15'],['Biceps curl',3,'12']]],['Legs',[['Back squat',3,'5','b'],['Romanian deadlift',3,'8','b'],['Leg press',3,'10'],['Leg curl',3,'12'],['Calf raise',3,'15']]]];
-const APPV='Dec 17 (rep targets)';
+const APPV='Dec 22 (timer fix)';
 const RESTS=[30,45,60,75,90,105,120,150,180,210,240,270,300];
 /* lb plates: weight, colour, height, thickness */
 const PL=[[45,'#d9302a',96,20],[35,'#1b56d1',86,17],[25,'#e5b00f',74,14],[10,'#1f9d55',58,11],[5,'#e4e4e4',46,9],[2.5,'#4a4f55',38,7]];
@@ -509,6 +509,10 @@ function fixProg(){
       if(r.day===5&&o.name==='Adductors / abductors'){const a={...o,name:'Adductors'},b={...o,name:'Abductors'};setEq(a,'machine');setEq(b,'machine');out.push(a,b);return}
       out.push(o)});
     r.ex=out;r.fx=2;ch=true});
+  S.routines.forEach(r=>{if(r.prog!=='mansour'||r.fx>=3)return;
+    r.ex=r.ex.map(e=>{if(r.day===8&&e.name==='Standing cable shrug'){const o={...e,name:'DB shrug'};delete o.bar;setEq(o,'dumbbell');return o}return e});
+    r.fx=3;ch=true});
+  if(S.active&&S.active.prog==='mansour'&&S.active.day===8){let c=false;S.active.ex.forEach(e=>{if(e.name==='Standing cable shrug'&&!e.orig){e.name='DB shrug';delete e.bar;setEq(e,'dumbbell');c=true}});if(c)saveActive()}
   /* Alex: every exercise rests 4:00 (one time; later changes are kept) */
   if(!S.settings.r4){
     S.routines.forEach(r=>{r.ex=r.ex.map(e=>({...e,rest:240}))});
@@ -640,10 +644,18 @@ async function startWorkout(id){
     ex:r?r.ex.map((e,ri)=>withViz({name:e.name,ri,reps:e.reps,targets:e.targets,rest:+e.rest||+S.settings.rest,rr:e.rr,bar:e.bar,base:e.base,eq:e.eq,lbl:e.lbl,grp:e.grp,note:e.note,assist:e.assist,sets:Array.from({length:Math.max(1,+e.sets||3)},()=>({w:'',r:'',done:false}))})):[]};
   saveActive();view='today';render(true);scrollTo(0,0);
 }
-function unlockAudio(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.state==='suspended'&&ac.resume()}catch(e){}}
+function unlockAudio(){try{if(!ac||ac.state==='closed'){ac=new(window.AudioContext||window.webkitAudioContext)();comp=null}if(ac.state!=='running')ac.resume().catch(()=>{})}catch(e){}}
+/* iPhone pauses ("interrupts") sound when you switch apps: re-arm it on every tap and on return */
+['touchstart','pointerdown','keydown'].forEach(t=>document.addEventListener(t,()=>{if(ac&&ac.state!=='running')unlockAudio()},{passive:true,capture:true}));
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'){try{if(comp){comp.disconnect();comp=null}if(ac&&ac.state==='running')ac.suspend()}catch(e){}}
+  else{if(ac)unlockAudio();
+    /* skip alerts that were due while you were away, so nothing goes off late */
+    if(restEnd){const left=(restEnd-Date.now())/1000;if(left<=15)restWarned=true;if(left<=-3)restDone=true}}
+});
 /* Loud alert beeps: square waves in the 1.5–2.6 kHz range the ear hears best, through a compressor so they stay loud without clipping */
 let comp=null;
-function alertSound(times,freq,len){if(!ac)return;
+function alertSound(times,freq,len){if(!ac)return;if(ac.state!=='running')unlockAudio();
   try{ac.state==='suspended'&&ac.resume()}catch(e){}
   try{
     if(!comp){comp=ac.createDynamicsCompressor();comp.threshold.value=-10;comp.knee.value=0;comp.ratio.value=12;comp.attack.value=.001;comp.release.value=.1;comp.connect(ac.destination)}
